@@ -1,0 +1,41 @@
+# Shared notebook settings. Environment variables override these values.
+# Credentials stay in the existing private runtime files, outside this checkout.
+# Paths below can be absolute or relative to this TOML file.
+
+[defaults]
+POLARIS_URL = "http://localhost:8181"
+POLARIS_REALM = "POLARIS"
+POLARIS_CATALOG = "noaa"
+
+[profiles.reader]
+credentials_file = "/data1/datalake/runtime/reader.env"
+POLARIS_NAMESPACE = "gps"
+POLARIS_REPOSITORY = "ns63"
+POLARIS_SCOPE = "PRINCIPAL_ROLE:noaa_reader"
+
+[profiles.writer]
+credentials_file = "/data1/datalake/runtime/writer.env"
+POLARIS_NAMESPACE = "xarray_demo"
+POLARIS_SCOPE = "PRINCIPAL_ROLE:noaa_xarray_writer"
+# Leave unset for a fresh name each session; set to reopen a previous demo.
+# POLARIS_REPOSITORY = "xarray-demo-my-example"
+
+[profiles.spark]
+credentials_file = "/data1/datalake/runtime/reader.env"
+POLARIS_NAMESPACE = "gps"
+POLARIS_REPOSITORY = "ns63"
+POLARIS_SCOPE = "PRINCIPAL_ROLE:noaa_reader"
+# Spark keeps its standalone fixture by default. Uncomment these to use Polaris:
+# POLARIS_CATALOG_BASE_URL = "http://localhost:8181/api/catalog"
+# ICECHUNK_GROUP = "data/file_year_2014/schema_000"
+# ICECHUNK_TAG = "source-v1.10r2"
+# ICECHUNK_VARIABLES = "time_gps_ns,time_utc_iso,electron_diff_flux"
+# ICECHUNK_SLICES = '{"obs":[0,100],"electron_energy_index":[0,3]}'
+# ICECHUNK_ROW_DIM = "obs"
+# Alternatively: ICECHUNK_LOCATION = "file:///absolute/path/to/repository"
+# Select only one of ICECHUNK_TAG, ICECHUNK_BRANCH, ICECHUNK_SNAPSHOT_ID.
+
+# For another deployment, point credentials_file at a private env file containing:
+# POLARIS_CLIENT_ID='your-client-id'
+# POLARIS_CLIENT_SECRET='your-client-secret'
+# Spark also supports POLARIS_TOKEN instead of client credentials.

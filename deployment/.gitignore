@@ -1,0 +1,8 @@
+.env
+.env.*
+*.env
+runtime/
+secrets*.json
+*-credentials.json
+__pycache__/
+.pytest_cache/

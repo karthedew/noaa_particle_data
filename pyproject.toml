@@ -1,0 +1,58 @@
+[project]
+name = "noaa-particle-data"
+version = "0.1.0"
+description = "Source-preserving LANL GPS particle archives in Icechunk and Zarr"
+readme = "README.md"
+authors = [
+    { name = "Karl Schmidt", email = "35015336+karthedew@users.noreply.github.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "astropy>=7.2",
+    "astropy-iers-data>=0.2026.11.9.0.35.9",
+    "icechunk>=2.3.1,<3",
+    "numpy>=2.3",
+    "xarray>=2025.10",
+    "zarr>=3.1",
+]
+
+[project.scripts]
+noaa-particle-data = "noaa_particle_data:main"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+    "ty>=0.0.100",
+]
+notebooks = [
+    "marimo>=0.19",
+    "matplotlib>=3.10",
+]
+deployment = [
+    "boto3>=1.40,<2",
+    "pyyaml>=6.0.3",
+]
+spark = [
+    "pandas>=2.2",
+    "pyarrow>=22",
+    "pyspark>=4.0.5,<4.1",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# A marimo cell's final expression is its displayed output.
+"notebooks/*.py" = ["B018"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "deployment/tests"]
+pythonpath = ["."]
