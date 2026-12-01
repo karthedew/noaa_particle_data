@@ -35,16 +35,16 @@ def _views(arrays: ArrayMetadata) -> tuple[dict, dict, dict]:
         shape = metadata.get("shape")
         fields = {key: metadata[key] for key in ("dimension_names", "data_type") if key in metadata}
         if shape is not None:
-            # Without dimension names we cannot safely classify any axis as obs.
+            # Without dimension names we cannot safely classify any axis as time.
             axes = dims if dims is not None else [None] * len(shape)
             fields["dimension_sizes"] = [
                 (axis, dim, size)
                 for axis, (dim, size) in enumerate(zip(axes, shape, strict=True))
-                if dim != "obs"
+                if dim != "time"
             ]
             observations[name] = [
                 (axis, size) for axis, (dim, size) in enumerate(zip(axes, shape, strict=True))
-                if dim == "obs"
+                if dim == "time"
             ]
         fields["units"] = {key: attrs[key] for key in _UNIT_FIELDS if key in attrs}
         fields["declared_fill"] = {key: attrs[key] for key in _FILL_FIELDS if key in attrs}
@@ -58,7 +58,7 @@ def _views(arrays: ArrayMetadata) -> tuple[dict, dict, dict]:
 
 
 def semantic_key(arrays: ArrayMetadata) -> str:
-    """Canonical key for the compared semantics, excluding obs extents and encoding.
+    """Canonical key for the compared semantics, excluding time extents and encoding.
 
     This is intentionally distinct from the importer's stored source schema_id.
     That fingerprint covers only selected source fields; this key includes all
@@ -81,7 +81,7 @@ def _changes(before: Mapping, after: Mapping, variable: str) -> list[Change]:
 
 
 def compare_schemas(before: ArrayMetadata, after: ArrayMetadata) -> dict[str, list[Change]]:
-    """Report additions/removals, semantic edits, obs changes and encoding separately.
+    """Report additions/removals, semantic edits, time-extent changes and encoding separately.
 
     Missing declarations differ from explicit nulls. Storage fill_value is not a
     source fill declaration. Added/removed variables are inventoried explicitly;
@@ -105,8 +105,8 @@ def compare_schemas(before: ArrayMetadata, after: ArrayMetadata) -> dict[str, li
     for name in sorted(left.keys() & right.keys()):
         result["schema"].extend(_changes(left[name], right[name], name))
         result["observations"].extend(_changes(
-            {"obs": left_obs[name]} if name in left_obs else {},
-            {"obs": right_obs[name]} if name in right_obs else {}, name,
+            {"time": left_obs[name]} if name in left_obs else {},
+            {"time": right_obs[name]} if name in right_obs else {}, name,
         ))
         result["storage"].extend(_changes(left_storage[name], right_storage[name], name))
     return result

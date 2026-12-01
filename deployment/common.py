@@ -62,17 +62,35 @@ def segment(name):
     return quote(name, safe="")
 
 
+def namespace_levels(config):
+    """The levels of NAMESPACE, which separates nested levels with '/', such as gps/particle."""
+    levels = config["NAMESPACE"].split("/")
+    if any(not re.fullmatch(r"[a-z][a-z0-9_-]*", level) for level in levels):
+        raise ValueError("Invalid namespace")
+    return levels
+
+
+def namespace_segment(levels):
+    # Polaris separates the levels of a namespace in a path with the unit separator.
+    return quote("\x1f".join(levels), safe="")
+
+
+def realm(config):
+    return config.get("POLARIS_REALM", "POLARIS")
+
+
 def repository_path(config, name):
     return (
         f"/api/catalog/polaris/v1/{segment(config['CATALOG'])}/namespaces/"
-        f"{segment(config['NAMESPACE'])}/icechunk-repositories/{segment(name)}"
+        f"{namespace_segment(namespace_levels(config))}/icechunk-repositories/{segment(name)}"
     )
 
 
 def location(config, name):
     if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
         raise ValueError("Invalid repository name")
-    return f"s3://{config['S3_BUCKET']}/{config['CATALOG']}/{config['NAMESPACE']}/{name}/"
+    namespace = "/".join(namespace_levels(config))
+    return f"s3://{config['S3_BUCKET']}/{config['CATALOG']}/{namespace}/{name}/"
 
 
 def s3_location(uri):
@@ -143,14 +161,16 @@ class Polaris:
 
 
 def root_client(config, runtime=RUNTIME):
-    credentials = json.loads((runtime / "root-credentials.json").read_text())["POLARIS"]
-    return Polaris(config["POLARIS_URL"], credentials["client-id"], credentials["client-secret"])
+    credentials = json.loads((runtime / "root-credentials.json").read_text())[realm(config)]
+    return Polaris(config["POLARIS_URL"], credentials["client-id"], credentials["client-secret"],
+                   realm=realm(config))
 
 
 def reader_client(runtime=RUNTIME):
     config = load_env(runtime / "reader.env")
     return Polaris(config["POLARIS_URL"], config["POLARIS_CLIENT_ID"],
-                   config["POLARIS_CLIENT_SECRET"], config["POLARIS_SCOPE"])
+                   config["POLARIS_CLIENT_SECRET"], config["POLARIS_SCOPE"],
+                   realm=realm(config))
 
 
 def access_config(response, uri):

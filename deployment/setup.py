@@ -41,7 +41,7 @@ def initialize(root, uid, gid, public_s3, polaris_url, bind_address):
         "DATALAKE_ROOT": str(root), "S3_PUBLIC_ENDPOINT": public_s3,
         "S3_ENDPOINT": public_s3, "S3_INTERNAL_ENDPOINT": "http://rustfs:9000",
         "S3_REGION": "us-east-1", "S3_BUCKET": "catalog-data", "CATALOG": "noaa",
-        "NAMESPACE": "gps", "POLARIS_URL": polaris_url, "BIND_ADDRESS": bind_address,
+        "NAMESPACE": "gps/particle", "POLARIS_URL": polaris_url, "BIND_ADDRESS": bind_address,
         "POLARIS_SERVER_IMAGE": "noaa/polaris:icechunk-local",
         "POLARIS_ADMIN_IMAGE": "noaa/polaris-admin-tool:icechunk-local",
     }

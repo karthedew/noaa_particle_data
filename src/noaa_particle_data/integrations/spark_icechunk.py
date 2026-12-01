@@ -15,7 +15,7 @@ from pyspark.sql.pandas.types import from_arrow_type
 from pyspark.sql.types import StructField, StructType
 
 from .icechunk_source import IcechunkSource, ReadPartition, ReadPlan
-from .polaris import PolarisConfig, PolarisProvider, RepositoryDescriptor
+from .polaris import PolarisConfig, PolarisProvider, RepositoryDescriptor, parse_namespace
 
 _OPTIONS = {
     "location", "catalog_base_url", "realm", "catalog", "namespace", "repository",
@@ -48,9 +48,7 @@ def _options(raw) -> dict[str, str]:
 
 
 def _polaris_config(options: dict[str, str]) -> PolarisConfig:
-    namespace: str | tuple[str, ...] = options["namespace"]
-    if namespace.startswith("["):
-        namespace = tuple(json.loads(namespace))
+    namespace = parse_namespace(options["namespace"])
     return PolarisConfig(
         options["catalog_base_url"], options["realm"], options["catalog"], namespace,
         token_env=options.get("token_env", "POLARIS_TOKEN"),
@@ -117,7 +115,7 @@ class PolarisIcechunkDataSource(DataSource):
                        for bounds in raw_slices.values())):
             raise ValueError("slices must map dimension names to [start, stop] pairs")
         self._plan = source.plan(
-            variables=variables, row_dim=options.get("row_dim", "obs"),
+            variables=variables, row_dim=options.get("row_dim", "time"),
             slices={dim: slice(*bounds) for dim, bounds in raw_slices.items()},
             partition_rows=int(options.get("partition_rows", "65536")),
             batch_rows=int(options.get("batch_rows", "4096")),

@@ -18,14 +18,14 @@ def test_time_window_matches_time_after_insertions_in_another_release(source_fac
     ingest_release(raw, stores, "ns63", "v1.09", chunk_records=2)
     ingest_release(raw, stores, "ns63", "v1.10", chunk_records=2)
     old = next(iter(open_release(stores, "ns63", "v1.09").values()))
-    instant = int(old.time_gps_ns.values[0])
+    instant = int(old.time.values[0])
 
     selected = open_time_window(stores, "ns63", "v1.10", instant, instant, max_observations=2)
     new = next(iter(selected.values())).load()
-    assert new.sizes["obs"] == 2
+    assert new.sizes["time"] == 2
     assert new.source_row.values.tolist() == [0, 2]
-    assert new.time_gps_ns.dtype == np.int64
-    assert new.time_gps_ns.values.tolist() == [instant, instant]
+    assert new.time.dtype == np.int64
+    assert new.time.values.tolist() == [instant, instant]
     assert new.time_utc_iso.values.tolist() == ["2016-12-31T23:59:60.020800000"] * 2
     assert new.electron_diff_flux.shape == (2, 3)
     assert new.electron_diff_flux.values.tolist() == [[1e-200, 0, -1]] * 2
@@ -42,11 +42,11 @@ def test_time_window_discovers_schemas_and_file_years_and_limits_total(source_fa
     stores = tmp_path / "stores"
     ingest_release(raw, stores, "ns63", "v1.09", chunk_records=2)
     original = open_release(stores, "ns63", "v1.09")
-    instant = int(next(iter(original.values())).time_gps_ns.values[0])
+    instant = int(next(iter(original.values())).time.values[0])
     selected = open_time_window(stores, "ns63", "v1.09", instant, instant, max_observations=6)
     assert set(selected) == set(original)
     assert len(selected) == 3
-    assert sum(ds.sizes["obs"] for ds in selected.values()) == 6
+    assert sum(ds.sizes["time"] for ds in selected.values()) == 6
     with pytest.raises(ValueError, match="exceeds 5 observations"):
         open_time_window(stores, "ns63", "v1.09", instant, instant, max_observations=5)
 
@@ -65,7 +65,7 @@ def test_time_window_excludes_invalid_timestamps(source_factory, tmp_path):
         max_observations=2,
     )
     ds = next(iter(selected.values()))
-    assert ds.sizes["obs"] == 2
+    assert ds.sizes["time"] == 2
     assert ds.time_valid.values.all()
 
 

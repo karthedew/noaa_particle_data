@@ -22,12 +22,12 @@ def native_repository(tmp_path):
     root = zarr.group(session.store)
     obs = root.create_group("observations")
     obs.create_array("ticks", data=np.arange(11, dtype="int64") + 2**60,
-                     dimension_names=("obs",), chunks=(4,))
+                     dimension_names=("time",), chunks=(4,))
     obs.create_array("utc", data=np.array(["2016-12-31T23:59:60.123456789"] * 11,
                                         dtype=np.dtypes.StringDType()),
-                     dimension_names=("obs",), chunks=(4,))
+                     dimension_names=("time",), chunks=(4,))
     obs.create_array("flux", data=np.arange(33, dtype="float64").reshape(11, 3),
-                     dimension_names=("obs", "channel"), chunks=(4, 2),
+                     dimension_names=("time", "channel"), chunks=(4, 2),
                      attributes={"UNITS": "MeV", "FILL_VALUE": -1.0})
     obs.create_array("energy", data=np.array([0.1, 0.2, -1.0]),
                      dimension_names=("channel",), chunks=(2,))
@@ -83,7 +83,7 @@ def test_metadata_chunks_bounded_slices_and_scalar_vector_mapping(native_reposit
     descriptor, _, snapshot = native_repository
     source = IcechunkSource.pin(descriptor, group="observations")
     plan = source.plan(variables=["ticks", "utc", "flux", "energy", "scalar"],
-                       slices={"obs": slice(1, 10), "channel": slice(1, 3)}, batch_rows=2)
+                       slices={"time": slice(1, 10), "channel": slice(1, 3)}, batch_rows=2)
     assert source.snapshot_id == snapshot
     row_ranges = [(p.selections[1].start, p.selections[1].stop) for p in plan.partitions()]
     assert row_ranges == [(1, 4), (4, 8), (8, 10)]
@@ -97,7 +97,7 @@ def test_metadata_chunks_bounded_slices_and_scalar_vector_mapping(native_reposit
     assert values["energy"].tolist() == [[0.2, -1.0]] * 9
     assert values["scalar"].tolist() == [63] * 9
     metadata = plan.column_metadata(plan.variables[2])
-    assert metadata["dims"] == ["obs", "channel"]
+    assert metadata["dims"] == ["time", "channel"]
     assert metadata["value_dims"] == ["channel"]
     assert metadata["selected_shape"] == [9, 2]
     assert metadata["chunks"] == [4, 2]
@@ -107,8 +107,8 @@ def test_metadata_chunks_bounded_slices_and_scalar_vector_mapping(native_reposit
 def test_non_obs_axis_is_moved_not_cartesian_expanded(native_repository):
     source = IcechunkSource.pin(native_repository[0], group="grid")
     with pytest.raises(ValueError, match="set row_dim"):
-        source.plan()
-    plan = source.plan(row_dim="time", slices={"time": slice(1, 5), "latitude": slice(1, 3)},
+        source.plan(row_dim="depth")
+    plan = source.plan(slices={"time": slice(1, 5), "latitude": slice(1, 3)},
                        batch_rows=2)
     values = _read(plan)
     expected = np.moveaxis(np.arange(60).reshape(3, 5, 4)[1:3, 1:5, :], 1, 0)
@@ -130,7 +130,7 @@ def test_branch_advance_schema_evolution_and_pickle_retries(native_repository):
     ticks[:] = -7
     del group["flux"]
     group.create_array("replacement", data=np.ones((11, 2)),
-                       dimension_names=("obs", "new_channel"), chunks=(3, 2))
+                       dimension_names=("time", "new_channel"), chunks=(3, 2))
     newer = session.commit("schema changes and new values")
     assert newer != snapshot
     fresh = IcechunkSource.pin(descriptor, group="observations")
@@ -156,14 +156,14 @@ def test_chunk_grid_union_hard_partition_cap_and_empty_selection(native_reposito
     session = repo.writable_session("main")
     group = zarr.open_group(session.store, path="observations", mode="a")
     group.create_array("different_grid", data=np.arange(11),
-                       dimension_names=("obs",), chunks=(3,))
+                       dimension_names=("time",), chunks=(3,))
     session.commit("different chunk grid")
     source = IcechunkSource.pin(descriptor, group="observations")
     plan = source.plan(variables=["ticks", "different_grid"], partition_rows=2)
     bounds = [(part.selections[0].start, part.selections[0].stop) for part in plan.partitions()]
     assert bounds == [(0, 2), (2, 3), (3, 4), (4, 6), (6, 8), (8, 9), (9, 11)]
     assert _read(plan)["different_grid"].tolist() == list(range(11))
-    assert source.plan(slices={"obs": slice(5, 5)}).partitions() == []
+    assert source.plan(slices={"time": slice(5, 5)}).partitions() == []
     # Broadcast-only projections still use the group's row dimension length.
     assert _read(source.plan(variables=["scalar"]))["scalar"].tolist() == [63] * 11
     empty_vector = source.plan(variables=["flux"], slices={"channel": slice(1, 1)})
@@ -172,9 +172,9 @@ def test_chunk_grid_union_hard_partition_cap_and_empty_selection(native_reposito
 
 @pytest.mark.parametrize("kwargs", [
     {"variables": ["missing"]}, {"variables": []}, {"variables": ["ticks", "ticks"]},
-    {"slices": {"obs": slice(-1, 3)}}, {"slices": {"obs": slice(0, 12)}},
-    {"slices": {"obs": slice(0, 4, 2)}}, {"slices": {"missing": slice(0, 1)}},
-    {"slices": {"obs": slice(True, 3)}}, {"batch_rows": 0}, {"max_batch_bytes": 0},
+    {"slices": {"time": slice(-1, 3)}}, {"slices": {"time": slice(0, 12)}},
+    {"slices": {"time": slice(0, 4, 2)}}, {"slices": {"missing": slice(0, 1)}},
+    {"slices": {"time": slice(True, 3)}}, {"batch_rows": 0}, {"max_batch_bytes": 0},
 ])
 def test_plan_validation(native_repository, kwargs):
     source = IcechunkSource.pin(native_repository[0], group="observations")
@@ -205,7 +205,7 @@ def test_projection_and_slices_bound_the_actual_native_reads(native_repository, 
     monkeypatch.setattr(zarr.Array, "__getitem__", track)
     source = IcechunkSource.pin(native_repository[0], group="observations")
     assert requests == []  # Schema inference reads metadata, not observations.
-    plan = source.plan(variables=["flux"], slices={"obs": slice(3, 6), "channel": slice(1, 2)},
+    plan = source.plan(variables=["flux"], slices={"time": slice(3, 6), "channel": slice(1, 2)},
                        batch_rows=1)
     _read(plan)
     assert requests == [
@@ -221,7 +221,7 @@ def test_unsupported_lossy_row_dtype_is_explicit(native_repository):
     root = zarr.group(session.store)
     group = root.create_group("uint64_data")
     group.create_array("unsigned", data=np.array([2**64 - 1], dtype="uint64"),
-                       dimension_names=("obs",))
+                       dimension_names=("time",))
     session.commit("unsigned maximum")
     source = IcechunkSource.pin(descriptor, group="uint64_data")
     with pytest.raises(ValueError, match="Unsupported row-view dtype 'uint64'"):
@@ -239,12 +239,12 @@ def test_actual_noaa_source_value_equivalence_and_missing_variables(source_facto
         path, expected = next(iter(datasets.items()))
         source = IcechunkSource.pin(RepositoryDescriptor.local(stores / "ns63"), group=path,
                                    tag=f"source-{release}")
-        plan = source.plan(variables=["time_gps_ns", "time_utc_iso", "electron_diff_flux",
+        plan = source.plan(variables=["time", "time_utc_iso", "electron_diff_flux",
                                       "electron_diff_flux_energy", "source_row"], batch_rows=1)
         values = _read(plan)
         for name, value in values.items():
             np.testing.assert_array_equal(value, expected[name].values)
-        assert values["time_gps_ns"].dtype == np.int64
+        assert values["time"].dtype == np.int64
         assert values["time_utc_iso"].tolist() == ["2016-12-31T23:59:60.020800000"] * 2
         assert values["electron_diff_flux"][0, 0] == 1e-200
         if release == "v1.10":
@@ -268,7 +268,7 @@ def test_arrow_types_arrays_and_bounded_batches(native_repository):
     assert table["ticks"].to_pylist() == (np.arange(11, dtype="int64") + 2**60).tolist()
     assert table["flux"].to_pylist() == np.arange(33).reshape(11, 3).tolist()
     assert table["utc"][0].as_py() == "2016-12-31T23:59:60.123456789"
-    assert table.schema.field("flux").metadata[b"dims"] == b'["obs", "channel"]'
+    assert table.schema.field("flux").metadata[b"dims"] == b'["time", "channel"]'
     too_small = source.plan(variables=["utc"], max_batch_bytes=1)
     with pytest.raises(ValueError, match="single row"):
         list(too_small.arrow_batches(too_small.partitions()[0]))

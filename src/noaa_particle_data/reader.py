@@ -21,7 +21,7 @@ def _dataset(session: icechunk.Session, path: str) -> xr.Dataset:
     return xr.open_zarr(
         session.store, group=path, chunks=None, consolidated=False,
         mask_and_scale=False, decode_times=False, decode_timedelta=False,
-    ).set_coords(["time_gps_ns", "time_utc_iso", "time_valid"])
+    ).set_coords(["time_utc_iso", "time_valid"])
 
 
 def open_release(store_root: str | Path, satellite: str, release: str) -> dict[str, xr.Dataset]:
@@ -74,18 +74,18 @@ def open_time_window(
                 first is not None and last is not None
                 and first <= stop_gps_ns and last >= start_gps_ns
             ):
-                ranges[entry["group"]].append((entry["obs_start"], entry["obs_stop"]))
+                ranges[entry["group"]].append((entry["row_start"], entry["row_stop"]))
     result = {}
     total = 0
     for path, intervals in sorted(ranges.items()):
         ds = _dataset(session, path)
-        block_size = ds.time_gps_ns.encoding["chunks"][0]
+        block_size = ds.time.encoding["chunks"][0]
         selections = []
         for first, last in sorted(intervals):
             for offset in range(first, last, block_size):
                 block = slice(offset, min(offset + block_size, last))
-                gps = ds.time_gps_ns.isel(obs=block).values
-                valid = ds.time_valid.isel(obs=block).values
+                gps = ds.time.isel(time=block).values
+                valid = ds.time_valid.isel(time=block).values
                 indices = np.flatnonzero(valid & (gps >= start_gps_ns) & (gps <= stop_gps_ns))
                 total += indices.size
                 if total > max_observations:
@@ -96,5 +96,5 @@ def open_time_window(
                 if indices.size:
                     selections.append(indices + offset)
         if selections:
-            result[path] = ds.isel(obs=np.concatenate(selections))
+            result[path] = ds.isel(time=np.concatenate(selections))
     return result

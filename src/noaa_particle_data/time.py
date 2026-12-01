@@ -103,7 +103,7 @@ def convert_times(
         ticks[index] = gps_nanoseconds(int(year), token)
     return {
         "decimal_day_text": np.asarray(tokens, dtype=np.dtypes.StringDType()),
-        "time_gps_ns": ticks,
+        "time": ticks,
         "time_utc_iso": utc_iso(ticks),
         "time_valid": ticks != INVALID_GPS_NS,
     }

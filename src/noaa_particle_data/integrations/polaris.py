@@ -39,12 +39,20 @@ def _http_url(value: str) -> str:
     return value.rstrip("/")
 
 
+def parse_namespace(value: str) -> tuple[str, ...]:
+    """The levels of a namespace setting: slash-separated, or a JSON list of names."""
+    if value.startswith("["):
+        return tuple(json.loads(value))
+    return tuple(value.split("/"))
+
+
 @dataclass(frozen=True)
 class PolarisConfig:
     """Public connection settings; auth fields name environment variables, not secrets.
 
     A string namespace is ONE level. Use a tuple for nested namespaces (dots in
-    names are literal). The base URL includes /api/catalog, not /polaris/v1.
+    names are literal); `parse_namespace` reads the slash-separated form that settings
+    use, such as "gps/particle". The base URL includes /api/catalog, not /polaris/v1.
     """
 
     catalog_base_url: str

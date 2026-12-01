@@ -39,7 +39,7 @@ def test_missing_time_is_retained_and_year_rollover_is_exact():
         np.asarray([2016, 2016, -1]), ["367.000000", "-1.000000", "1.000000"],
         year_fill=-1, day_fill=-1,
     )
-    assert converted["time_gps_ns"].tolist() == [
+    assert converted["time"].tolist() == [
         gps_nanoseconds(2017, "1.000000"), INVALID_GPS_NS, INVALID_GPS_NS
     ]
     assert converted["time_valid"].tolist() == [True, False, False]

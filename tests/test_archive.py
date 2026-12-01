@@ -32,7 +32,7 @@ def test_tags_preserve_different_schemas_and_reuse_unchanged_chunks(source_facto
     assert new.electron_diff_flux.shape == (2, 3)
     assert "old_field" in old and "old_field" not in new
     assert "new_field" in new and "new_field" not in old
-    assert old.time_gps_ns.dtype == np.int64
+    assert old.time.dtype == np.int64
     assert old.electron_diff_flux_energy.values.tolist() == [[0.12, -1], [0.12, -1]]
     assert new.electron_diff_flux.values.tolist() == [[1e-200, 0, -1]] * 2
     assert old.electron_diff_flux.attrs["FILL_VALUE"] == -1
@@ -43,7 +43,7 @@ def test_tags_preserve_different_schemas_and_reuse_unchanged_chunks(source_facto
         consolidated=False, chunks=None, decode_times=False, decode_timedelta=False,
     )
     assert np.isnan(decoded.electron_diff_flux.values[:, 2]).all()
-    assert decoded.time_gps_ns.dtype == np.int64
+    assert decoded.time.dtype == np.int64
     # Resume is idempotent and the collection catalog pins both immutable snapshots.
     again = ingest_release(raw, stores, "ns63", "v1.10")
     assert again["snapshot_id"] == second["snapshot_id"] and again["skipped"]

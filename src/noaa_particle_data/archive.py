@@ -21,7 +21,7 @@ from zarr.codecs import ZstdCodec
 from .source import INTEGER_FIELDS, ParsedFile, SourceFile, dimension_names, discover, read_source
 from .time import INVALID_GPS_NS, leap_second_text, time_metadata
 
-ENCODING_VERSION = 1
+ENCODING_VERSION = 2
 DEFAULT_RAW_ROOT = Path("/data1/noaa/gps_energetic_particle_data/raw")
 DEFAULT_STORE_ROOT = Path("/data1/noaa/gps_energetic_particle_data/icechunk")
 
@@ -79,7 +79,7 @@ def array_attributes(name: str, fields: dict[str, dict]) -> dict:
         if "UNITS" in attributes:
             attributes["units"] = attributes["UNITS"]
         return attributes
-    if name == "time_gps_ns":
+    if name == "time":
         return {
             "units": "ns", "time_scale": "GPS", "epoch": "1980-01-06T00:00:00 GPS",
             # A CF fill attribute would decode int64 to float and lose nanosecond precision.
@@ -157,12 +157,12 @@ def _combined(files: list[ParsedFile], name: str) -> NDArray:
 
 def _record(item: ParsedFile, group: str, start: int) -> dict:
     stat = item.source.path.stat()
-    valid_time = item.arrays["time_gps_ns"][item.arrays["time_valid"]]
+    valid_time = item.arrays["time"][item.arrays["time_valid"]]
     return {
         "file_id": item.source.file_id, "path": item.source.relative_path,
         "sha256": item.sha256, "size_bytes": stat.st_size, "mtime_ns": stat.st_mtime_ns,
         "file_year": item.source.file_year, "rows": item.rows,
-        "group": group, "obs_start": start, "obs_stop": start + item.rows,
+        "group": group, "row_start": start, "row_stop": start + item.rows,
         "schema_id": item.schema_id, "original_header": item.header,
         "gps_time_min_ns": int(valid_time.min()) if valid_time.size else None,
         "gps_time_max_ns": int(valid_time.max()) if valid_time.size else None,
@@ -202,7 +202,7 @@ def _write_partition(
         ),
         "partition": "Year of source filename's GPS week start; records may cross New Year",
         "record_order": "Source filenames in chronological order, then original data-row order",
-        "rows": sizes["obs"],
+        "rows": sizes["time"],
     })
     offset = 0
     records = []
@@ -259,7 +259,7 @@ def validate_snapshot(repo: icechunk.Repository, snapshot_id: str, raw_root: Pat
             item = read_source(files[entry["file_id"]])
             if item.sha256 != entry["sha256"] or item.header != entry["original_header"]:
                 raise ValueError(f"Source checksum/header mismatch: {item.source.path}")
-            if (entry["obs_start"], entry["obs_stop"], entry["rows"], entry["schema_id"]) != (
+            if (entry["row_start"], entry["row_stop"], entry["rows"], entry["schema_id"]) != (
                 offset, offset + item.rows, item.rows, item.schema_id
             ):
                 raise ValueError(f"Source record mapping mismatch: {item.source.path}")

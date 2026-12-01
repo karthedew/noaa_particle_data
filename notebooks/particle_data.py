@@ -235,7 +235,7 @@ def _(mo, partition_input, partitions):
 def _(array_metadata, arrays, mo):
     _names = sorted(
         _name for _name, _array in arrays.items()
-        if tuple(array_metadata[_name].get("dimension_names") or ())[:1] == ("obs",)
+        if tuple(array_metadata[_name].get("dimension_names") or ())[:1] == ("time",)
         and _array.dtype.kind in "iuf"
     )
     mo.stop(not _names, mo.md("No numeric observation arrays in this partition."))
@@ -292,7 +292,7 @@ def _(
     # These expressions actually read selected chunks from the session's Zarr store.
     raw_values = np.asarray(array[raw_index])
     sample = {variable_name: raw_values}
-    for _name in ("time_gps_ns", "time_valid", "time_utc_iso", "source_file_id", "source_row"):
+    for _name in ("time", "time_valid", "time_utc_iso", "source_file_id", "source_row"):
         sample[_name] = np.asarray(arrays[_name][obs_slice])
     energy_name = f"{variable_name}_energy"
     if (energy_name in arrays
@@ -302,11 +302,11 @@ def _(
     sample_read_seconds = perf_counter() - _started
     # Only the display uses strings: JavaScript numbers cannot hold these int64 GPS ticks.
     _display = {
-        _name: _values.astype(str).tolist() if _name == "time_gps_ns" else _values.tolist()
+        _name: _values.astype(str).tolist() if _name == "time" else _values.tolist()
         for _name, _values in sample.items()
     }
     _rows = [
-        {"obs": sample_start + _row,
+        {"row": sample_start + _row,
          **{_name: _values[_row] for _name, _values in _display.items()}}
         for _row in range(len(raw_values))
     ]
@@ -347,7 +347,7 @@ def _(partition_path, partitions, session, xr):
 
 @app.cell
 def _(channels, ds, np, obs_slice, sample):
-    xarray_sample = ds[list(sample)].isel(obs=obs_slice, **channels).load()
+    xarray_sample = ds[list(sample)].isel(time=obs_slice, **channels).load()
     # Same bounded read through a different interface; no implicit regridding or decoding.
     for _name, _values in sample.items():
         np.testing.assert_array_equal(xarray_sample[_name].values, _values)
@@ -359,7 +359,7 @@ def _(channels, ds, np, obs_slice, sample):
 def _(mo, np, sample, tags):
     _valid = sample["time_valid"]
     mo.stop(not _valid.any(), mo.md("Choose a sample with valid timestamps for an overlay."))
-    _gps = sample["time_gps_ns"][_valid]
+    _gps = sample["time"][_valid]
     comparison_start, comparison_stop = int(_gps.min()), int(_gps.max())
     comparison_origin = str(sample["time_utc_iso"][_valid][np.argmin(_gps)])
     overlay_tags = mo.ui.multiselect(tags, value=tags, label="Published tags to overlay")
@@ -407,9 +407,9 @@ def _(
                         _groups[_path] = dict(_root[_path].arrays())
                     _arrays = _groups[_path]
                     # Scan only timestamps and validity in bounded blocks of candidate files.
-                    for _start in range(_entry["obs_start"], _entry["obs_stop"], 8192):
-                        _block = slice(_start, min(_start + 8192, _entry["obs_stop"]))
-                        _gps = np.asarray(_arrays["time_gps_ns"][_block])
+                    for _start in range(_entry["row_start"], _entry["row_stop"], 8192):
+                        _block = slice(_start, min(_start + 8192, _entry["row_stop"]))
+                        _gps = np.asarray(_arrays["time"][_block])
                         _valid = np.asarray(_arrays["time_valid"][_block])
                         _indices = np.flatnonzero(
                             _valid & (_gps >= comparison_start) & (_gps <= comparison_stop)
@@ -436,7 +436,7 @@ def _(
             _array = _arrays[variable_name]
             _dims = tuple(_array.metadata.to_dict().get("dimension_names") or ())
             _attrs = dict(_array.attrs)
-            if _dims[:1] != ("obs",) or set(_dims[1:]) != set(channels):
+            if _dims[:1] != ("time",) or set(_dims[1:]) != set(channels):
                 comparison_status.append({**_row, "status": "Channel dimensions differ"})
                 continue
             if any(channels[_dim] >= _size for _dim, _size in
@@ -448,7 +448,7 @@ def _(
                 continue
             _index = (_indices, *(channels[_dim] for _dim in _dims[1:]))
             _values = {variable_name: np.asarray(_array.oindex[_index])}
-            for _name in ("time_gps_ns", "time_utc_iso", "source_file_id", "source_row"):
+            for _name in ("time", "time_utc_iso", "source_file_id", "source_row"):
                 _values[_name] = np.asarray(_arrays[_name].oindex[_indices])
             _energy_status = "No matching energy array"
             if energy_name in _arrays:
@@ -491,7 +491,7 @@ def _(
     for _index, ((_tag, _path), _series) in enumerate(comparison_samples.items()):
         _values, _attrs = _series["values"], _series["attrs"]
         # Subtract int64 GPS ticks before converting a relative interval to float.
-        _hours = (_values["time_gps_ns"] - comparison_start) / 3_600_000_000_000
+        _hours = (_values["time"] - comparison_start) / 3_600_000_000_000
         _flux = _values[variable_name].astype(float, copy=True)
         if "FILL_VALUE" in _attrs[variable_name]:
             _flux[_flux == _attrs[variable_name]["FILL_VALUE"]] = np.nan

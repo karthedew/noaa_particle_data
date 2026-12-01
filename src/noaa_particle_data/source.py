@@ -15,7 +15,7 @@ from .time import convert_times
 RELEASES = ("v1.03", "v1.08", "v1.09", "v1.10", "v1.10r1", "v1.10r2")
 INTEGER_FIELDS = {"year", "svn_number", "dropped_data", "istat_Lgm", "proton_activity"}
 GENERATED_FIELDS = {
-    "decimal_day_text", "time_gps_ns", "time_utc_iso", "time_valid", "source_file_id", "source_row"
+    "decimal_day_text", "time", "time_utc_iso", "time_valid", "source_file_id", "source_row"
 }
 FILENAME = re.compile(r"(?P<satellite>ns\d+)_(?P<date>\d{6})_v[^/]+\.ascii(?:\.gz)?$")
 
@@ -161,7 +161,7 @@ def read_source(source: SourceFile) -> ParsedFile:
 
 def dimension_names(name: str, values: NDArray) -> tuple[str, ...]:
     if values.ndim == 1:
-        return ("obs",)
+        return ("time",)
     if name in {"electron_diff_flux", "electron_diff_flux_energy"}:
         axis = "electron_energy_index"
     elif name in {"integral_flux_energy", "integral_flux_instrument"}:
@@ -180,4 +180,4 @@ def dimension_names(name: str, values: NDArray) -> tuple[str, ...]:
         axis = "proton_channel"
     else:
         axis = f"{name}_element"
-    return ("obs", axis)
+    return ("time", axis)

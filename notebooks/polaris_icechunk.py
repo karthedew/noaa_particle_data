@@ -66,11 +66,14 @@ def _(mo, polaris_env, quote):
     )
     polaris_url = polaris_env.get("POLARIS_URL", "http://localhost:8181").rstrip("/")
     catalog = polaris_env.get("POLARIS_CATALOG", "noaa")
-    namespace = polaris_env.get("POLARIS_NAMESPACE", "gps")
+    # Nested namespace levels are separated by "/" in the setting and by the unit separator
+    # in the request path.
+    namespace = polaris_env.get("POLARIS_NAMESPACE", "gps/particle")
     repository_name = polaris_env.get("POLARIS_REPOSITORY", "native-fixture")
+    _namespace_segment = quote("\x1f".join(namespace.split("/")), safe="")
     repository_path = (
         f"/api/catalog/polaris/v1/{quote(catalog, safe='')}/namespaces/"
-        f"{quote(namespace, safe='')}/icechunk-repositories/{quote(repository_name, safe='')}"
+        f"{_namespace_segment}/icechunk-repositories/{quote(repository_name, safe='')}"
     )
     mo.md(f"## 1. Ask Polaris for `{catalog}.{namespace}.{repository_name}`\n\n"
           f"`GET {polaris_url}{repository_path}?access-mode=read`\n\n"

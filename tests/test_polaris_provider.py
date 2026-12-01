@@ -219,7 +219,7 @@ def test_file_resolution_reads_native_repository(catalog_server, tmp_path):
     session = repo.writable_session("main")
     group = zarr.group(session.store)
     group.create_array("ticks", data=np.array([2**60 + 1, 2**60 + 2], dtype="int64"),
-                       dimension_names=("obs",), chunks=(1,))
+                       dimension_names=("time",), chunks=(1,))
     snapshot = session.commit("fixture")
     state["location"] = direct.location
     descriptor = provider.resolve_repository("ns63")

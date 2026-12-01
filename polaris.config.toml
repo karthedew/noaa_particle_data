@@ -4,12 +4,13 @@
 
 [defaults]
 POLARIS_URL = "http://localhost:8181"
-POLARIS_REALM = "POLARIS"
+POLARIS_REALM = "Nebula"
 POLARIS_CATALOG = "noaa"
 
 [profiles.reader]
-credentials_file = "/data1/datalake/runtime/reader.env"
-POLARIS_NAMESPACE = "gps"
+credentials_file = "/data1/lakehouse-k8s/noaa-runtime/reader.env"
+# Nested namespace levels are separated by "/".
+POLARIS_NAMESPACE = "gps/particle"
 POLARIS_REPOSITORY = "ns63"
 POLARIS_SCOPE = "PRINCIPAL_ROLE:noaa_reader"
 
@@ -21,17 +22,17 @@ POLARIS_SCOPE = "PRINCIPAL_ROLE:noaa_xarray_writer"
 # POLARIS_REPOSITORY = "xarray-demo-my-example"
 
 [profiles.spark]
-credentials_file = "/data1/datalake/runtime/reader.env"
-POLARIS_NAMESPACE = "gps"
+credentials_file = "/data1/lakehouse-k8s/noaa-runtime/reader.env"
+POLARIS_NAMESPACE = "gps/particle"
 POLARIS_REPOSITORY = "ns63"
 POLARIS_SCOPE = "PRINCIPAL_ROLE:noaa_reader"
 # Spark keeps its standalone fixture by default. Uncomment these to use Polaris:
 # POLARIS_CATALOG_BASE_URL = "http://localhost:8181/api/catalog"
 # ICECHUNK_GROUP = "data/file_year_2014/schema_000"
 # ICECHUNK_TAG = "source-v1.10r2"
-# ICECHUNK_VARIABLES = "time_gps_ns,time_utc_iso,electron_diff_flux"
-# ICECHUNK_SLICES = '{"obs":[0,100],"electron_energy_index":[0,3]}'
-# ICECHUNK_ROW_DIM = "obs"
+# ICECHUNK_VARIABLES = "time,time_utc_iso,electron_diff_flux"
+# ICECHUNK_SLICES = '{"time":[0,100],"electron_energy_index":[0,3]}'
+# ICECHUNK_ROW_DIM = "time"
 # Alternatively: ICECHUNK_LOCATION = "file:///absolute/path/to/repository"
 # Select only one of ICECHUNK_TAG, ICECHUNK_BRANCH, ICECHUNK_SNAPSHOT_ID.
 

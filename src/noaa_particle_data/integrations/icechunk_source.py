@@ -112,7 +112,7 @@ class IcechunkSource:
         return xr.open_zarr(session.store, group=self.group, consolidated=False, chunks=None,
                             mask_and_scale=False, decode_times=False)
 
-    def plan(self, *, variables: Sequence[str] | None = None, row_dim: str = "obs",
+    def plan(self, *, variables: Sequence[str] | None = None, row_dim: str = "time",
              slices: Mapping[str, slice] | None = None, partition_rows: int = 65_536,
              batch_rows: int = 4096, max_batch_bytes: int = 64 * 1024 * 1024) -> ReadPlan:
         """Select variables and half-open, unit-stride dimension ranges before reading."""

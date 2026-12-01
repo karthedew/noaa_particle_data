@@ -344,7 +344,7 @@ def _(icechunk, release, repository_path, result, satellite, store_root, xr, zar
     new_ds = xr.open_zarr(new_session.store, group=groups[0], chunks=None, consolidated=False,
                           mask_and_scale=False, decode_times=False, decode_timedelta=False)
     print(new_ds)
-    print(new_ds[['time_gps_ns', 'time_utc_iso', 'source_file_id', 'source_row']].isel(obs=slice(0, 3)).load())
+    print(new_ds[['time', 'time_utc_iso', 'source_file_id', 'source_row']].isel(time=slice(0, 3)).load())
     print('CHECKPOINT: readback succeeded; catalog sidecar:', store_root / 'catalog' / f'{satellite}.json')
     return
 

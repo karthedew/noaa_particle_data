@@ -24,6 +24,7 @@ def _():
         PolarisProvider,
         RepositoryDescriptor,
     )
+    from noaa_particle_data.integrations.polaris import parse_namespace
     from noaa_particle_data.notebook_config import load_polaris_config
 
     # The provider and local Spark workers authenticate from the process environment.
@@ -46,6 +47,7 @@ def _():
         os,
         sys,
         zarr,
+        parse_namespace,
     )
 
 
@@ -94,6 +96,7 @@ def _(
     np,
     os,
     zarr,
+    parse_namespace,
 ):
     demo_directory = None
     _base_url = os.environ.get("POLARIS_CATALOG_BASE_URL")
@@ -102,9 +105,7 @@ def _(
     mo.stop(_external and not os.environ.get("ICECHUNK_GROUP"),
             mo.md("Set `ICECHUNK_GROUP` to one explicit dataset group before opening the archive."))
     if _base_url:
-        _namespace = os.environ["POLARIS_NAMESPACE"]
-        if _namespace.startswith("["):
-            _namespace = tuple(json.loads(_namespace))
+        _namespace = parse_namespace(os.environ["POLARIS_NAMESPACE"])
         _config = PolarisConfig(_base_url, os.environ["POLARIS_REALM"],
                                 os.environ["POLARIS_CATALOG"], _namespace,
                                 scope=os.environ.get("POLARIS_SCOPE", "PRINCIPAL_ROLE:ALL"))
@@ -125,18 +126,18 @@ def _(
         _session = _repo.writable_session("main")
         _group = zarr.group(_session.store).create_group("observations")
         _ticks = np.arange(8, dtype="int64") + 1_167_264_017_000_000_000
-        _group.create_array("time_gps_ns", data=_ticks,
-                            dimension_names=("obs",), chunks=(3,))
+        _group.create_array("time", data=_ticks,
+                            dimension_names=("time",), chunks=(3,))
         _group.create_array(
             "time_utc_iso", data=np.array([f"2016-12-31T23:59:60.{i:09d}" for i in range(8)],
                                           dtype=np.dtypes.StringDType()),
-            dimension_names=("obs",), chunks=(3,),
+            dimension_names=("time",), chunks=(3,),
         )
         _flux = np.arange(24, dtype="float64").reshape(8, 3)
         _flux[0, 0] = 1e-200
         _flux[1, 1] = -1
         _group.create_array("electron_diff_flux", data=_flux,
-                            dimension_names=("obs", "channel"), chunks=(3, 2),
+                            dimension_names=("time", "channel"), chunks=(3, 2),
                             attributes={"FILL_VALUE": -1.0})
         _session.commit("standalone Spark demo")
         repository = RepositoryDescriptor.local(_path)
@@ -153,11 +154,11 @@ def _(IcechunkSource, group_path, json, mo, os, repository):
     ) if os.environ.get(env)}
     pinned_source = IcechunkSource.pin(repository, group=group_path, **_refs)
     variable_names = os.environ.get(
-        "ICECHUNK_VARIABLES", "time_gps_ns,time_utc_iso,electron_diff_flux",
+        "ICECHUNK_VARIABLES", "time,time_utc_iso,electron_diff_flux",
     ).split(",")
-    selection_json = os.environ.get("ICECHUNK_SLICES", '{"obs":[0,8]}')
+    selection_json = os.environ.get("ICECHUNK_SLICES", '{"time":[0,8]}')
     _slices = {dim: slice(*bounds) for dim, bounds in json.loads(selection_json).items()}
-    row_dimension = os.environ.get("ICECHUNK_ROW_DIM", "obs")
+    row_dimension = os.environ.get("ICECHUNK_ROW_DIM", "time")
     native_plan = pinned_source.plan(variables=variable_names, row_dim=row_dimension,
                                      slices=_slices, batch_rows=2)
     _row_range = next(r for r in native_plan.selections if r.dimension == row_dimension)

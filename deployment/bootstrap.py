@@ -14,7 +14,10 @@ from deployment.common import (
     env_text,
     load_env,
     location,
+    namespace_levels,
+    namespace_segment,
     private_write,
+    realm,
     repository_path,
     root_client,
     s3_client,
@@ -163,7 +166,7 @@ def ensure_reader(api, config, runtime):
     credentials = json.loads(credentials_path.read_text())
     require_match(principal, {"clientId": credentials["clientId"]}, "reader identity")
     env = {
-        "POLARIS_URL": config["POLARIS_URL"], "POLARIS_REALM": "POLARIS",
+        "POLARIS_URL": config["POLARIS_URL"], "POLARIS_REALM": realm(config),
         "POLARIS_CLIENT_ID": credentials["clientId"],
         "POLARIS_CLIENT_SECRET": credentials["clientSecret"],
         "POLARIS_SCOPE": f"PRINCIPAL_ROLE:{ROLE}",
@@ -184,11 +187,15 @@ def bootstrap(api, config, runtime, names):
     role_binding(api, f"{MANAGEMENT}/principal-roles/service_admin/catalog-roles/{catalog}",
                  "catalog_admin", "catalogRole", exact=False)
     namespace_path = f"/api/catalog/v1/{catalog}/namespaces"
-    ns_location = f"s3://{config['S3_BUCKET']}/{config['CATALOG']}/{config['NAMESPACE']}/"
-    # Let Polaris assign the namespace path structurally, then check it matches the plan.
-    ensure(api, namespace_path + "/" + segment(config["NAMESPACE"]), namespace_path,
-           {"namespace": [config["NAMESPACE"]], "properties": OWNER},
-           {"namespace": [config["NAMESPACE"]], "properties": {**OWNER, "location": ns_location}})
+    levels = namespace_levels(config)
+    # A nested namespace needs its parents first. Let Polaris assign each path structurally,
+    # then check it matches the plan.
+    for depth in range(1, len(levels) + 1):
+        prefix = levels[:depth]
+        ns_location = f"s3://{config['S3_BUCKET']}/{config['CATALOG']}/{'/'.join(prefix)}/"
+        ensure(api, namespace_path + "/" + namespace_segment(prefix), namespace_path,
+               {"namespace": prefix, "properties": OWNER},
+               {"namespace": prefix, "properties": {**OWNER, "location": ns_location}})
 
     reader_env = ensure_reader(api, config, runtime)
     principal_role = f"{MANAGEMENT}/principal-roles/{ROLE}"
@@ -199,7 +206,7 @@ def bootstrap(api, config, runtime, names):
     ensure(api, catalog_role, f"{cat_path}/catalog-roles", {"catalogRole": role}, role)
     desired: list[dict] = [{"type": "catalog", "privilege": p}
                           for p in ("CATALOG_READ_CONFIG", "NAMESPACE_LIST")]
-    desired += [{"type": "namespace", "namespace": [config["NAMESPACE"]], "privilege": p}
+    desired += [{"type": "namespace", "namespace": levels, "privilege": p}
                 for p in ("NAMESPACE_READ_PROPERTIES", "TABLE_LIST", "TABLE_READ_PROPERTIES",
                           "TABLE_READ_DATA")]
     grants(api, catalog_role + "/grants", desired)
@@ -209,7 +216,8 @@ def bootstrap(api, config, runtime, names):
         register(api, config, name)
     # Authenticate on every run: detects changed/lost credentials, including realm mismatches.
     Polaris(reader_env["POLARIS_URL"], reader_env["POLARIS_CLIENT_ID"],
-            reader_env["POLARIS_CLIENT_SECRET"], reader_env["POLARIS_SCOPE"]).authenticate()
+            reader_env["POLARIS_CLIENT_SECRET"], reader_env["POLARIS_SCOPE"],
+            realm=realm(config)).authenticate()
     private_write(runtime / "reader.env", env_text(reader_env))
 
 

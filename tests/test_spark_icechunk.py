@@ -38,12 +38,12 @@ def spark_repository(tmp_path):
     root = zarr.group(session.store)
     group = root.create_group("observations")
     group.create_array("ticks", data=np.arange(9, dtype="int64") + 2**60,
-                       dimension_names=("obs",), chunks=(3,))
+                       dimension_names=("time",), chunks=(3,))
     group.create_array("utc", data=np.array(["2016-12-31T23:59:60.123456789"] * 9,
                                           dtype=np.dtypes.StringDType()),
-                       dimension_names=("obs",), chunks=(3,))
+                       dimension_names=("time",), chunks=(3,))
     group.create_array("flux", data=np.arange(27, dtype="float64").reshape(9, 3),
-                       dimension_names=("obs", "channel"), chunks=(3, 2))
+                       dimension_names=("time", "channel"), chunks=(3, 2))
     grid = root.create_group("grid")
     grid.create_array("cube", data=np.arange(24, dtype="int64").reshape(2, 3, 4),
                       dimension_names=("lat", "time", "lon"), chunks=(1, 2, 2))
@@ -71,7 +71,7 @@ def test_name_constructor_schema_pin_and_spark_cloudpickle(spark_repository, mon
     assert schema["ticks"].dataType == LongType()
     assert schema["utc"].dataType == StringType()
     assert schema["flux"].dataType == ArrayType(DoubleType(), containsNull=True)
-    assert schema["flux"].metadata["dims"] == ["obs", "channel"]
+    assert schema["flux"].metadata["dims"] == ["time", "channel"]
     assert schema["ticks"].metadata["icechunk.snapshot_id"] == snapshot
     serialized = cloudpickle.dumps(source)
     assert b"runtime-secret-do-not-serialize" not in serialized
@@ -108,7 +108,7 @@ def test_user_schema_bypasses_schema_but_reader_pins_and_validates(spark_reposit
 
 def test_options_projection_slices_and_empty_partition(spark_repository):
     options = {**spark_repository[0], "variables": '["ticks","flux"]',
-               "slices": '{"obs":[1,8],"channel":[1,3]}', "partition_rows": "2"}
+               "slices": '{"time":[1,8],"channel":[1,3]}', "partition_rows": "2"}
     source = PolarisIcechunkDataSource({key.upper(): value for key, value in options.items()})
     schema = source.schema()
     reader = source.reader(schema)
@@ -116,7 +116,7 @@ def test_options_projection_slices_and_empty_partition(spark_repository):
             for row in batch.to_pylist()]
     assert [row["ticks"] for row in rows] == [2**60 + i for i in range(1, 8)]
     assert [row["flux"] for row in rows] == np.arange(27).reshape(9, 3)[1:8, 1:3].tolist()
-    empty = PolarisIcechunkDataSource({**options, "slices": '{"obs":[0,0]}'})
+    empty = PolarisIcechunkDataSource({**options, "slices": '{"time":[0,0]}'})
     empty_reader = empty.reader(empty.schema())
     assert empty_reader.partitions() == []
     assert list(empty_reader.read(None)) == []
@@ -161,7 +161,7 @@ def test_real_spark_source_equivalence_and_branch_advance(spark, spark_repositor
     options, repo, snapshot = spark_repository
     frame = (spark.read.format("polaris_icechunk")
              .options(**options, variables="ticks,utc,flux",
-                      slices=json.dumps({"obs": [1, 8], "channel": [1, 3]})).load())
+                      slices=json.dumps({"time": [1, 8], "channel": [1, 3]})).load())
     assert frame.schema["ticks"].metadata["icechunk.snapshot_id"] == snapshot
     _advance(repo)  # Includes schema drift before the first executor opens storage.
     rows = frame.orderBy("ticks").collect()
@@ -176,9 +176,9 @@ def test_real_spark_user_schema_and_empty_input(spark, spark_repository):
     options, _, snapshot = spark_repository
     schema = StructType([StructField("ticks", LongType())])
     frame = (spark.read.format("polaris_icechunk").schema(schema)
-             .options(**options, snapshot_id=snapshot, slices='{"obs":[0,2]}').load())
+             .options(**options, snapshot_id=snapshot, slices='{"time":[0,2]}').load())
     assert [row.ticks for row in frame.orderBy("ticks").collect()] == [2**60, 2**60 + 1]
-    empty = (spark.read.format("polaris_icechunk").options(**options, slices='{"obs":[2,2]}')
+    empty = (spark.read.format("polaris_icechunk").options(**options, slices='{"time":[2,2]}')
              .load())
     assert empty.collect() == []
     assert empty.count() == 0

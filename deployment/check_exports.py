@@ -24,7 +24,8 @@ def main():
     args = parser.parse_args()
     config = load_env(args.runtime / "stack.env")
     reader = load_env(args.runtime / "reader.env")
-    root = json.loads((args.runtime / "root-credentials.json").read_text())["POLARIS"]
+    root = json.loads((args.runtime / "root-credentials.json").read_text())[
+        config.get("POLARIS_REALM", "POLARIS")]
     secrets = [config[k] for k in ("POSTGRES_PASSWORD", "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY")]
     secrets.extend([reader["POLARIS_CLIENT_SECRET"], root["client-secret"]])
     api = reader_client(args.runtime)

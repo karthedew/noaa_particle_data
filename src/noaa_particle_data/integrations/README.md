@@ -76,13 +76,13 @@ source = IcechunkSource.pin(
 print(source.snapshot_id, source.arrays)
 dataset = source.open_xarray()             # lazy n-D view at exactly the same snapshot
 plan = source.plan(
-    variables=["time_gps_ns", "time_utc_iso", "electron_diff_flux"],
-    slices={"obs": slice(0, 100), "electron_energy_index": slice(0, 3)},
+    variables=["time", "time_utc_iso", "electron_diff_flux"],
+    slices={"time": slice(0, 100), "electron_energy_index": slice(0, 3)},
     batch_rows=64,
 )
 for partition in plan.partitions():
     for columns in plan.numpy_batches(partition):
-        print(columns["time_gps_ns"].dtype, columns["electron_diff_flux"].shape)
+        print(columns["time"].dtype, columns["electron_diff_flux"].shape)
     # With pyarrow installed: plan.arrow_batches(partition) yields RecordBatch objects.
 ```
 
@@ -187,8 +187,8 @@ df = (spark.read.format("polaris_icechunk")
       .option("repository", "ns63")
       .option("group", "data/file_year_2014/schema_000")
       .option("tag", "source-v1.10r2")
-      .option("variables", "time_gps_ns,time_utc_iso,electron_diff_flux")
-      .option("slices", '{"obs":[0,100],"electron_energy_index":[0,3]}')
+      .option("variables", "time,time_utc_iso,electron_diff_flux")
+      .option("slices", '{"time":[0,100],"electron_energy_index":[0,3]}')
       .option("batch_rows", "64")
       .load())
 df.printSchema()
@@ -218,7 +218,7 @@ Unknown options fail, rather than silently dropping a projection or passing a se
 | `group` | **Required**, exactly one dataset group; `/` explicitly selects root |
 | `branch`, `tag`, `snapshot_id` | Mutually exclusive; default branch `main` |
 | `variables` | Comma-separated names or JSON list; defaults to all direct arrays in the group |
-| `row_dim` | `obs`; set e.g. `time` for a generic n-D dataset |
+| `row_dim` | `time`; set e.g. `time` for a generic n-D dataset |
 | `slices` | JSON `{dimension: [start, stop]}`; half-open, nonnegative, in bounds, unit-stride. `null` uses the dimension's bound |
 | `partition_rows` | Maximum rows per task, default 65,536; tasks also split at selected row-chunk boundaries |
 | `batch_rows` | Maximum rows per RecordBatch, default 4,096 |
@@ -314,7 +314,7 @@ and native plus `local[2]` Spark value equivalence for:
 
 - Tag `source-v1.10r2`, expected snapshot `VBXKMW3JXDGNMKM4J25G`.
 - Group `data/file_year_2014/schema_000`, observations `[0,1000)`, electron channels `[0,3)`.
-- `time_gps_ns`, `time_utc_iso`, `time_valid`, `electron_diff_flux`,
+- `time`, `time_utc_iso`, `time_valid`, `electron_diff_flux`,
   `electron_diff_flux_energy`, `source_file_id`, and `source_row`.
 - Four actual Spark source partitions (256/256/256/232 rows), 128-row batch limit,
   exact schema types, snapshot/dimension metadata, and `(1000, 3)` vector values.

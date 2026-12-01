@@ -30,7 +30,10 @@ from noaa_particle_data.integrations import (  # noqa: E402
     PolarisConfig,
     PolarisProvider,
 )
-from noaa_particle_data.integrations.polaris import S3CredentialProvider  # noqa: E402
+from noaa_particle_data.integrations.polaris import (  # noqa: E402
+    S3CredentialProvider,
+    parse_namespace,
+)
 from noaa_particle_data.integrations.spark_icechunk import (  # noqa: E402
     PolarisIcechunkDataSource,
 )
@@ -39,10 +42,10 @@ TAG = "source-v1.10r2"
 SNAPSHOT = "VBXKMW3JXDGNMKM4J25G"
 GROUP = "data/file_year_2014/schema_000"
 VARIABLES = (
-    "time_gps_ns", "time_utc_iso", "time_valid", "electron_diff_flux",
+    "time", "time_utc_iso", "time_valid", "electron_diff_flux",
     "electron_diff_flux_energy", "source_file_id", "source_row",
 )
-SLICES = {"obs": [0, 1000], "electron_energy_index": [0, 3]}
+SLICES = {"time": [0, 1000], "electron_energy_index": [0, 3]}
 PARTITION_ROWS = 256
 BATCH_ROWS = 128
 MAX_BATCH_BYTES = 64 * 1024
@@ -57,7 +60,8 @@ def provider():
     config = PolarisConfig(
         catalog_base_url=os.environ["POLARIS_URL"].rstrip("/") + "/api/catalog",
         realm=os.environ["POLARIS_REALM"], catalog=os.environ["POLARIS_CATALOG"],
-        namespace=os.environ["POLARIS_NAMESPACE"], scope=os.environ["POLARIS_SCOPE"],
+        namespace=parse_namespace(os.environ["POLARIS_NAMESPACE"]),
+        scope=os.environ["POLARIS_SCOPE"],
     )
     # Exercise the wrapper's reader client credentials even if the invoking shell
     # has an unrelated bearer token. This does not change any backend grants.
@@ -108,7 +112,7 @@ def local_values():
         array = group[name]
         assert isinstance(array, zarr.Array)
         vector = name in {"electron_diff_flux", "electron_diff_flux_energy"}
-        dimensions = ("obs", "electron_energy_index") if vector else ("obs",)
+        dimensions = ("time", "electron_energy_index") if vector else ("time",)
         declared_dimensions = array.metadata.to_dict()["dimension_names"]
         assert isinstance(declared_dimensions, (list, tuple))
         assert tuple(declared_dimensions) == dimensions
@@ -142,7 +146,7 @@ def test_live_provider_discovery_refresh_and_native_fixture(provider):
 
     session = descriptor.open_repository().readonly_session("main")
     root = zarr.open_group(session.store, mode="r")
-    # Discover the actual fixture: it need not have obs, named dimensions, or the
+    # Discover the actual fixture: it need not have time, named dimensions, or the
     # dataset/variable names used by the offline Spark fixture.
     arrays = [(path, node) for path, node in root.members(max_depth=None)
               if isinstance(node, zarr.Array)]
@@ -171,7 +175,7 @@ def test_live_native_ns63_matches_local(provider, ns63_source, local_values):
     # Reconstruct the public plan as an independent process/engine would.
     plan = cloudpickle.loads(cloudpickle.dumps(plan))
     batches = [batch for part in partitions for batch in plan.numpy_batches(part)]
-    assert all(0 < len(batch["time_gps_ns"]) <= BATCH_ROWS for batch in batches)
+    assert all(0 < len(batch["time"]) <= BATCH_ROWS for batch in batches)
     actual = {name: np.concatenate([batch[name] for batch in batches]) for name in VARIABLES}
     for name in VARIABLES:
         assert actual[name].dtype == local_values[name].dtype
@@ -220,7 +224,7 @@ def test_live_spark_ns63_matches_local(spark, provider, ns63_source, local_value
 
     frame = spark.read.format("polaris_icechunk").options(**options).load()
     expected_types = {
-        "time_gps_ns": LongType(), "time_utc_iso": StringType(), "time_valid": BooleanType(),
+        "time": LongType(), "time_utc_iso": StringType(), "time_valid": BooleanType(),
         "electron_diff_flux": ArrayType(DoubleType()),
         "electron_diff_flux_energy": ArrayType(DoubleType()),
         "source_file_id": LongType(), "source_row": LongType(),
@@ -231,7 +235,7 @@ def test_live_spark_ns63_matches_local(spark, provider, ns63_source, local_value
         assert field.metadata["icechunk.snapshot_id"] == SNAPSHOT
         assert field.metadata["icechunk.group"] == GROUP
     for name in ("electron_diff_flux", "electron_diff_flux_energy"):
-        assert frame.schema[name].metadata["dims"] == ["obs", "electron_energy_index"]
+        assert frame.schema[name].metadata["dims"] == ["time", "electron_energy_index"]
         assert frame.schema[name].metadata["value_dims"] == ["electron_energy_index"]
         assert frame.schema[name].metadata["selected_shape"] == [1000, 3]
 
@@ -244,6 +248,6 @@ def test_live_spark_ns63_matches_local(spark, provider, ns63_source, local_value
     for name in VARIABLES:
         if name != "time_utc_iso":
             assert actual[name].dtype == local_values[name].dtype
-    assert all(type(row.time_utc_iso) is str and type(row.time_gps_ns) is int
+    assert all(type(row.time_utc_iso) is str and type(row.time) is int
                and type(row.time_valid) is bool for row in rows)
     _assert_equal_values(actual, local_values)

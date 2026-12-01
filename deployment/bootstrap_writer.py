@@ -74,7 +74,8 @@ def bootstrap_writer(api, config, runtime):
     Polaris(config["POLARIS_URL"], credentials["clientId"], credentials["clientSecret"],
             f"PRINCIPAL_ROLE:{ROLE}").authenticate()
     private_write(runtime / "writer.env", env_text({
-        "POLARIS_URL": config["POLARIS_URL"], "POLARIS_REALM": "POLARIS",
+        "POLARIS_URL": config["POLARIS_URL"],
+        "POLARIS_REALM": config.get("POLARIS_REALM", "POLARIS"),
         "POLARIS_CLIENT_ID": credentials["clientId"],
         "POLARIS_CLIENT_SECRET": credentials["clientSecret"],
         "POLARIS_SCOPE": f"PRINCIPAL_ROLE:{ROLE}",

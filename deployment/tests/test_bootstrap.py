@@ -190,3 +190,17 @@ def test_bucket_creation_idempotence_and_region_mismatch(config):
     s3.region = "us-west-2"
     with pytest.raises(ValueError, match="bucket region mismatch"):
         boot.ensure_bucket(s3, config)
+
+
+def test_nested_namespace_paths_and_locations():
+    from deployment.common import location, namespace_levels, repository_path
+
+    config = {"CATALOG": "noaa", "NAMESPACE": "gps/particle", "S3_BUCKET": "catalog-data"}
+    assert namespace_levels(config) == ["gps", "particle"]
+    assert location(config, "ns63") == "s3://catalog-data/noaa/gps/particle/ns63/"
+    # Polaris separates namespace levels in a path with the unit separator.
+    assert repository_path(config, "ns63") == (
+        "/api/catalog/polaris/v1/noaa/namespaces/gps%1Fparticle/icechunk-repositories/ns63"
+    )
+    with pytest.raises(ValueError, match="Invalid namespace"):
+        namespace_levels({"NAMESPACE": "gps//particle"})

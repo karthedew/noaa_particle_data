@@ -319,10 +319,10 @@ properties identify resources managed by this setup.
 | Variable | Value / meaning |
 | --- | --- |
 | `POLARIS_URL` | `http://localhost:8181`; append `/api/catalog` for catalog API base |
-| `POLARIS_REALM` | `POLARIS` |
+| `POLARIS_REALM` | `POLARIS` by default; set `POLARIS_REALM` in `stack.env` to bootstrap another realm |
 | `POLARIS_CLIENT_ID`, `POLARIS_CLIENT_SECRET` | Generated dedicated application credentials |
 | `POLARIS_SCOPE` | `PRINCIPAL_ROLE:noaa_reader` |
-| `POLARIS_CATALOG`, `POLARIS_NAMESPACE` | `noaa`, `gps` |
+| `POLARIS_CATALOG`, `POLARIS_NAMESPACE` | `noaa`, `gps`; nested namespace levels are separated by `/`, e.g. `gps/particle` |
 | `POLARIS_REPOSITORY` | `native-fixture`; override with `ns63` for NOAA |
 
 - Token endpoint: `/api/catalog/v1/oauth/tokens`, client credentials flow.

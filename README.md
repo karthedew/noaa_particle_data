@@ -81,8 +81,14 @@ same schema across tags.
 
 Within a dataset:
 
-- Scalar source fields have dimension `obs`.
-- Vector source fields have `obs` and a named element/channel dimension.
+- The first dimension of every data array is `time`: one position per source record.
+  Its coordinate is the `time` variable (int64 GPS nanoseconds).
+- `time` keeps source record order. It is not sorted or deduplicated: repeated
+  timestamps stay repeated, and a record whose timestamp could not be converted holds
+  the `invalid_value` sentinel with `time_valid` false. Select by position with
+  `isel(time=...)`, or use `open_time_window()` for a GPS range.
+- Scalar source fields have only the `time` dimension.
+- Vector source fields have `time` and a named element/channel dimension.
 - Source energy matrices remain two-dimensional, including their fill values.
 - Observations retain source-file and row order, including repeated timestamps.
 - `(source_file_id, source_row)` identifies an original record within a release.
@@ -153,10 +159,10 @@ Added variables:
 
 | Variable | Representation |
 | --- | --- |
-| `decimal_day_text(obs)` | Exact timestamp token from the ASCII record |
-| `time_gps_ns(obs)` | int64 nanoseconds since 1980-01-06 00:00:00 **GPS** |
-| `time_utc_iso(obs)` | Astropy UTC ISO string with nine fractional digits, including second 60 |
-| `time_valid(obs)` | Whether the source timestamp was converted |
+| `decimal_day_text(time)` | Exact timestamp token from the ASCII record |
+| `time(time)` | int64 nanoseconds since 1980-01-06 00:00:00 **GPS** |
+| `time_utc_iso(time)` | Astropy UTC ISO string with nine fractional digits, including second 60 |
+| `time_valid(time)` | Whether the source timestamp was converted |
 
 Decimal/fixed-point arithmetic produces GPS nanoseconds without a floating-point
 epoch-seconds intermediate. Values not exactly representable in nanoseconds cause
@@ -195,11 +201,11 @@ print(root.tree(level=2, plain=True))
 ds = xr.open_zarr(
     session.store, group="data/file_year_2014/schema_000", chunks=None,
     consolidated=False, mask_and_scale=False, decode_times=False, decode_timedelta=False,
-).set_coords(["time_gps_ns", "time_utc_iso", "time_valid"])
+).set_coords(["time_utc_iso", "time_valid"])
 
 # Lazy native arrays, source sentinels intact, original two-dimensional energies.
 sample = ds[["electron_diff_flux", "electron_diff_flux_energy"]].isel(
-    obs=slice(0, 100), electron_energy_index=slice(0, 3)
+    time=slice(0, 100), electron_energy_index=slice(0, 3)
 ).load()
 
 # Explicit scientific missing-value decoding can be applied to a selected variable.
@@ -262,7 +268,7 @@ selection policy is available through `open_time_window()`:
 ```python
 from noaa_particle_data.reader import open_time_window
 
-gps = sample.time_gps_ns.values[sample.time_valid.values]
+gps = sample.time.values[sample.time_valid.values]
 overlapping = open_time_window(
     "/data1/noaa/gps_energetic_particle_data/icechunk", "ns63", "v1.09",
     int(gps.min()), int(gps.max()), max_observations=10_000,
